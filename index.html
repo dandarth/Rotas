@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121315">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Rotas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* VOICE: ferramenta de estrada, direta, botões grandes pra usar no carro
+   IDEA: asfalto à noite com a faixa amarela
+   PICTURE: a própria lista de paradas, com a próxima em destaque
+   COLOUR/TYPE: grafite, amarelo-faixa, laranja pra encomenda; Barlow (letra de placa)
+   LAYOUT: uma coluna, abas no topo, barra "próxima parada" fixa embaixo */
+:root{color-scheme:dark;
+--bg:#121315;--card:#1c1e21;--ink:#ececec;--mute:#9a9ca0;--line:#2c2f33;--head:#1c1e21;
+--sign:#f5c518;--on:#1a1500;--enc:#ff7a45;--ok:#3ecf8e;--warn:#ffb84d;--bad:#ff6b6b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+h1,h2,h3,.cond{font-family:"Barlow Condensed",Barlow,sans-serif;letter-spacing:.01em}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #33ccff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--head);color:var(--ink);border-bottom:3px solid var(--sign);padding:calc(14px + env(safe-area-inset-top)) 16px 0;position:sticky;top:0;z-index:20;box-shadow:0 4px 14px #0006}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.brand svg{flex:none}
+.brand h1{margin:0;font-size:28px;line-height:1}
+.brand small{display:block;font:500 13px Barlow;opacity:.85}
+.tabs{display:flex;gap:4px}
+.tabs button{flex:1;border:0;background:transparent;color:var(--ink);padding:10px 4px 12px;font:600 17px "Barlow Condensed";opacity:.75;border-bottom:4px solid transparent}
+.tabs button[aria-selected=true]{opacity:1;border-bottom-color:var(--sign);color:var(--sign)}
+main{max-width:720px;margin:0 auto;padding:14px 12px}
+.view{display:none}.view.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h2{margin:0 0 10px;font-size:22px;line-height:1.1}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.seg{display:flex;border:2px solid var(--sign);border-radius:12px;overflow:hidden}
+.seg button{flex:1;border:0;background:transparent;padding:10px 6px;min-height:44px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--sign);color:var(--on)}
+label.f{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+select,input[type=text],input[type=password],textarea{width:100%;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:44px}
+textarea{min-height:130px;resize:vertical}
+.btn{border:0;border-radius:12px;padding:12px 16px;min-height:48px;font-weight:600;background:var(--line);display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;color:inherit}
+.btn.main{background:var(--sign);color:var(--on)}
+.btn.big{width:100%;font:700 21px "Barlow Condensed";min-height:56px}
+.btn.waze{background:#33ccff;color:#06222e}
+.btn.gm{background:#2a2d31;color:var(--ink);border:1px solid #3a3e43}
+.btn.sm{min-height:40px;padding:8px 12px;font-size:15px}
+.btn.ghost{background:transparent;border:1px solid var(--line)}
+.btn:disabled{opacity:.5}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:7px 12px;font-size:15px;min-height:38px}
+.hint{font-size:14px;color:var(--mute);margin:6px 0 0}
+</style>
+
+<header>
+  <div class="brand">
+    <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true"><rect x="1" y="1" width="36" height="36" rx="7" fill="none" stroke="#f5c518" stroke-width="2"/><path d="M12 30 L17 8 M26 30 L21 8" stroke="#ececec" stroke-width="2.5" stroke-linecap="round"/><path d="M19 12v3M19 19v3M19 26v2" stroke="#f5c518" stroke-width="2.5" stroke-linecap="round"/></svg>
+    <div><h1>Rotas <small style="font:500 12px Barlow;color:var(--mute)">v14</small></h1></div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-v="rota">Rota</button>
+    <button role="tab" aria-selected="false" data-v="lugares">Lugares</button>
+    <button role="tab" aria-selected="false" data-v="ajustes">Ajustes</button>
+  </nav>
+</header>
+
+<main>
+<!-- ================= ROTA ================= -->
+<section class="view on" id="v-rota">
+
+<style>
+.stop{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+.stop:first-of-type{border-top:0}
+.num{width:40px;height:40px;border-radius:10px;background:var(--sign);color:var(--on);display:grid;place-items:center;font:700 20px "Barlow Condensed"}
+.stop.enc .num{background:var(--enc);color:#fff}
+.stop.posto .num{background:#4a4e54;color:var(--ink)}
+.stop.done{opacity:.5}
+.stop.done .num{background:var(--ok);color:#06210f}
+.addr{font-weight:600;font-size:17px;line-height:1.3;overflow-wrap:anywhere}
+.meta{font-size:14px;color:var(--mute);overflow-wrap:anywhere}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;margin:2px 4px 2px 0;background:var(--bg);border:1px solid var(--line)}
+.tag.ok{color:var(--ok);border-color:currentColor}.tag.ask{color:var(--warn);border-color:currentColor}.tag.none{color:var(--bad);border-color:currentColor}
+.tag.enc{color:var(--enc);border-color:currentColor}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.edit{display:none;margin-top:8px}.stop.editing .edit{display:block}
+.sum{display:flex;gap:16px;flex-wrap:wrap;font:700 20px "Barlow Condensed";margin-bottom:6px}
+.sum span small{display:block;font:500 12px Barlow;color:var(--mute)}
+#nextbar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--sign);color:var(--on);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:none;box-shadow:0 -4px 14px #0004}
+#nextbar .in{max-width:720px;margin:0 auto;display:flex;gap:10px;align-items:center}
+#nextbar .t{flex:1;line-height:1.2}
+#nextbar .t small{display:block;opacity:.75;font-size:13px}
+#nextbar .t b{font-size:17px;overflow-wrap:anywhere}
+</style>
+
+<div class="card">
+  <h2>Saída</h2>
+  <div class="seg" id="startSeg">
+    <button data-s="home" aria-pressed="true">Casa</button>
+    <button data-s="gps" aria-pressed="false">Onde estou</button>
+    <button data-s="fixed" aria-pressed="false">Ponto fixo</button>
+  </div>
+  <select id="startFixed" style="display:none;margin-top:8px"></select>
+  <label class="f" for="endSel">Fim da rota</label>
+  <select id="endSel"></select>
+  <label class="f" for="citySel">Cidade provável, se a mensagem não disser</label>
+  <input type="text" id="citySel" list="cityList" placeholder="ex.: Três Marias, Curvelo, Uberlândia" autocomplete="off">
+  <datalist id="cityList"></datalist>
+</div>
+
+<div class="card">
+  <h2>Mensagem da Jeannyne</h2>
+  <textarea id="msg" placeholder="Cole aqui os endereços do WhatsApp, do jeito que vieram"></textarea>
+  <div class="row" style="margin-top:10px">
+    <button class="btn main" id="parseBtn" style="flex:1">Ler endereços</button>
+    <button class="btn ghost" id="clearBtn">Limpar tudo</button>
+  </div>
+  <p class="hint">Entende "*ENCOMENDA*", "em nome de", "procurar", localização do WhatsApp e os pontos fixos: postos, shoppings, rodoviárias e aeroportos.</p>
+</div>
+
+<div class="card" id="stopsCard" style="display:none">
+  <h2>Paradas</h2>
+  <div id="stops"></div>
+  <select id="addFixedSel" style="margin:10px 0" aria-label="Adicionar ponto fixo"></select>
+  <div class="row">
+    <button class="btn ghost sm" id="addManual">+ Endereço</button>
+    <button class="btn ghost sm" id="findAll">Procurar de novo</button>
+    <button class="btn main sm" id="reviewBtn">Conferir no mapa</button>
+  </div>
+  <div style="margin-top:12px"><button class="btn main big" id="orderBtn">Montar melhor ordem</button></div>
+  <p class="hint" id="orderHint"></p>
+</div>
+
+<div class="card" id="resCard" style="display:none">
+  <h2>Rota pronta</h2>
+  <div class="sum" id="sum"></div>
+  <p class="hint" id="method"></p>
+  <div id="res"></div>
+  <div class="row" style="margin-top:12px">
+    <a class="btn gm" id="allMaps" target="_blank" rel="noopener" style="flex:1">Abrir tudo no Google Maps</a>
+    <button class="btn ghost" id="copyBtn">Copiar lista</button>
+  </div>
+</div>
+</section>
+
+<!-- ================= LUGARES ================= -->
+<section class="view" id="v-lugares">
+<style>
+.pl{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.pl:first-child{border-top:0}
+.pl .n{flex:1}
+.pl .n b{display:block;overflow-wrap:anywhere}
+</style>
+<div class="card">
+  <h2>Pontos fixos</h2>
+  <div id="fixedList"></div>
+  <button class="btn ghost sm" id="addFixed" style="margin-top:8px">+ Novo ponto fixo</button>
+</div>
+<div class="card">
+  <h2>Endereços que o app aprendeu</h2>
+  <p class="hint" style="margin-top:0">Cada endereço que você confirma no mapa fica aqui. Da próxima vez ele já sabe onde é.</p>
+  <div class="row" style="margin:8px 0"><input type="text" id="learnSearch" placeholder="Procurar…" style="flex:1"><button class="btn sm ghost" id="learnClear">Apagar todos</button></div>
+  <div id="learnList"></div>
+</div>
+</section>
+
+<!-- ================= AJUSTES ================= -->
+<section class="view" id="v-ajustes">
+<div class="card">
+  <h2>Chave do Google (principal)</h2>
+  <p class="hint" style="margin-top:0">Com ela, o app acha os endereços com a precisão do Google Maps e monta a ordem com trânsito e mão das ruas. A HERE fica de reserva.</p>
+  <label class="f" for="gKeyIn">Chave (API key)</label>
+  <input type="password" id="gKeyIn" autocomplete="off" placeholder="cole a chave do Google aqui">
+  <div class="row" style="margin-top:10px">
+    <button class="btn main" id="saveG">Salvar</button>
+    <button class="btn ghost" id="testG">Testar</button>
+  </div>
+  <p class="hint" id="gMsg"></p>
+</div>
+<div class="card">
+  <h2>Chave da HERE (reserva)</h2>
+  <p class="hint" style="margin-top:0">Com a chave, o app acha os endereços pela HERE e calcula a ordem considerando o trânsito. Sem ela, usa o mapa aberto (OpenStreetMap) e ordena pela distância.</p>
+  <label class="f" for="keyIn">Chave (API key)</label>
+  <input type="password" id="keyIn" autocomplete="off" placeholder="cole a chave aqui">
+  <div class="row" style="margin-top:10px">
+    <button class="btn main" id="saveKey">Salvar</button>
+    <button class="btn ghost" id="testKey">Testar</button>
+  </div>
+  <p class="hint" id="keyMsg"></p>
+  <p class="hint">Criar conta grátis: <a href="https://platform.here.com/sign-up" target="_blank" rel="noopener">platform.here.com</a> (plano Limited, sem cartão).</p>
+</div>
+<p class="hint" style="text-align:center">Versão 14 · 08/12</p>
+<div class="card">
+  <h2>Backup</h2>
+  <p class="hint" style="margin-top:0">Tudo fica salvo só neste celular. O backup leva os endereços aprendidos, os pontos fixos e as chaves. Use pra passar tudo do PC pro celular (manda pra você mesmo no WhatsApp e cola no Restaurar).</p>
+  <div class="row" style="margin-top:8px">
+    <button class="btn ghost" id="bkCopy">Copiar backup</button>
+    <button class="btn ghost" id="bkLoad">Restaurar</button>
+  </div>
+  <textarea id="bkBox" style="display:none;margin-top:8px" placeholder="Cole o backup aqui e toque em Restaurar de novo"></textarea>
+</div>
+</section>
+</main>
+
+<div id="nextbar"><div class="in">
+  <div class="t"><small id="nbLabel">Próxima parada</small><b id="nbAddr"></b></div>
+  <a class="btn" id="nbWaze" target="_blank" rel="noopener" style="background:#121315;color:var(--sign)">Waze</a>
+  <button class="btn" id="nbDone" style="background:transparent;color:var(--on);border:2px solid var(--on)">Feito ✓</button>
+</div></div>
+
+<!-- ================= MAPA ================= -->
+<style>
+#mapDlg{position:fixed;inset:0;z-index:50;background:var(--bg);display:none;flex-direction:column}
+#mapDlg.on{display:flex}
+#mapHead{background:var(--head);color:var(--ink);border-bottom:3px solid var(--sign);padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+#mapHead h3{margin:0;font-size:22px;line-height:1.15;overflow-wrap:anywhere}
+#mapHead p{margin:2px 0 0;font-size:14px;opacity:.9}
+#map{flex:1;min-height:200px}
+#cands{max-height:30vh;overflow:auto;padding:6px 12px;background:var(--card);border-top:1px solid var(--line)}
+.cand{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;background:transparent;padding:8px 4px;border-bottom:1px solid var(--line);min-height:44px}
+.cand .k{flex:none;width:28px;height:28px;border-radius:50%;background:#4a4e54;color:var(--ink);display:grid;place-items:center;font-weight:700}
+.cand.sel .k{background:var(--sign);color:var(--on)}
+.cand.sel{font-weight:600}
+#mapFoot{padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--card);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--enc);border:2px solid #fff;box-shadow:0 2px 6px #0006;display:grid;place-items:center}
+.pin span{transform:rotate(45deg);color:#fff;font:700 14px Barlow}
+.pin.sel{background:var(--sign);width:36px;height:36px}.pin.sel span{color:var(--on)}
+.pin.me{background:#2a6fdb}
+.leaflet-control-layers{background:#1c1e21!important;color:#ececec!important;border:1px solid #2c2f33!important}
+.leaflet-control-layers-toggle{filter:invert(1)}
+.leaflet-control-layers label{font-size:15px;padding:4px 2px}
+.leaflet-bar a{background:#1c1e21!important;color:#ececec!important;border-color:#2c2f33!important}
+.leaflet-container{background:#121315}
+#toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#2a2d31;color:var(--ink);border:1px solid var(--sign);padding:10px 16px;border-radius:12px;z-index:60;font-size:15px;max-width:90vw;display:none;box-shadow:0 4px 14px #0005}
+</style>
+<div id="mapDlg" role="dialog" aria-modal="true" aria-labelledby="mapTitle">
+  <div id="mapHead"><h3 id="mapTitle"></h3><p id="mapSub">Toque num resultado ou direto no mapa, no lugar certo.</p>
+    <div class="row" id="mapCity" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="mapCityIn" list="cityList" aria-label="Cidade" style="min-height:40px;padding:6px 10px"><button class="btn sm main" id="mapCityGo">Trocar cidade</button></div></div>
+  <div id="map"></div>
+  <div id="gmap" style="flex:1;min-height:200px;display:none"></div>
+  <div id="cands"></div>
+  <div class="row" style="padding:8px 12px;background:var(--card);border-top:1px solid var(--line);flex-wrap:nowrap">
+    <input type="text" id="pasteLoc" placeholder="Colar localização do Google Maps ou WhatsApp" style="flex:1;min-height:40px;padding:6px 10px">
+    <button class="btn sm main" id="pasteGo">Usar</button>
+  </div>
+  <div id="mapFoot">
+    <p class="hint" style="width:100%;margin:0 0 4px">Pra ficar exato, toque na casa certa no mapa (o Satélite ajuda). Só o ponto que você toca é lembrado.</p>
+    <label class="row" style="flex:1;gap:6px;font-size:15px"><input type="checkbox" id="remember" style="width:22px;height:22px"> Lembrar este endereço</label>
+    <button class="btn ghost" id="mapCancel">Cancelar</button>
+    <button class="btn main" id="mapOk" disabled>Usar este</button>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script id="core">
+/* ---------- dados base ---------- */
+const CITIES = {
+  "Três Marias":[-18.2073,-45.2290],"Belo Horizonte":[-19.9191,-43.9386],"Contagem":[-19.9317,-44.0536],
+  "Sete Lagoas":[-19.4658,-44.2467],"Ribeirão das Neves":[-19.7669,-44.0867],"Vespasiano":[-19.6919,-43.9233],
+  "Sabará":[-19.8869,-43.8069],"Betim":[-19.9678,-44.1983],"Santa Luzia":[-19.7697,-43.8514],
+  "Lagoa Santa":[-19.6272,-43.8903],"Confins":[-19.6286,-43.9933],"Pedro Leopoldo":[-19.6181,-44.0431],
+  "Curvelo":[-18.7564,-44.4308],"Felixlândia":[-18.7578,-44.8994]
+};
+const CITY_RX = [
+  ["Três Marias",/\btr[eê]s marias\b|\btm\b/i],["Belo Horizonte",/\bbelo horizonte\b|\bbh\b/i],["Contagem",/\bcontagem\b/i],
+  ["Sete Lagoas",/\bsete lagoas\b|\bsl\b/i],["Ribeirão das Neves",/\bribeir[aã]o das neves\b|\bneves\b|justin[oó]polis/i],
+  ["Vespasiano",/\bvespasiano\b/i],["Sabará",/\bsabar[aá]\b/i],["Betim",/\bbetim\b/i],["Santa Luzia",/\bsanta luzia\b/i],
+  ["Lagoa Santa",/\blagoa santa\b/i],["Confins",/\bconfins\b/i],["Pedro Leopoldo",/\bpedro leopoldo\b/i],
+  ["Curvelo",/\bcurvelo\b/i],["Felixlândia",/\bfelixl[aâ]ndia\b/i]
+];
+const CATS=[["casa","Casa"],["posto","Postos"],["aero","Aeroportos"],["rod","Rodoviárias"],["shop","Shoppings"],["outro","Outros"]];
+const FIXED_DEFAULT = [
+  {id:"casa",cat:"casa",name:"Casa",addr:"Rua Jatobá, 24 · Três Marias",lat:-18.2118,lng:-45.2352,conf:false,rx:"^(minha )?casa$"},
+  {id:"vapt",cat:"posto",name:"Posto Vapt",addr:"Av. Santos Dumont, 10 · Três Marias",lat:-18.2066264,lng:-45.2284211,conf:true,rx:"\\bvapt\\b",posto:true},
+  {id:"quick",cat:"posto",name:"Posto Quick",addr:"R. Cel. José Benjamim, 17 · Padre Eustáquio, BH",lat:-19.9194575,lng:-43.9693831,conf:true,rx:"\\bquick\\b",posto:true},
+  {id:"canecao",cat:"posto",name:"Posto Canecão",addr:"BR-040, km 465 · Sete Lagoas",lat:-19.4506201,lng:-44.3172337,conf:true,rx:"canec[aã]o",posto:true},
+  {id:"aeropampulha",cat:"aero",name:"AeroPampulha",addr:"Aeroporto da Pampulha · BH",lat:-19.8512,lng:-43.9505,conf:true,rx:"aero ?pampulha|aeroporto (da |de )?pampulha"},
+  {id:"aeroconfins",cat:"aero",name:"AeroConfins",addr:"Aeroporto de Confins",lat:-19.6244,lng:-43.9719,conf:true,rx:"aero ?confins|aeroporto( de| internacional)?( confins)?\\b|^confins$"},
+  {id:"rodsl",cat:"rod",name:"Rod SL",addr:"Rodoviária de Sete Lagoas",lat:-19.4630,lng:-44.2440,conf:false,rx:"rodovi[aá]ria.*(sete lagoas|\\bsl\\b)|rod\\.? ?sl\\b"},
+  {id:"rodtm",cat:"rod",name:"Rod TM",addr:"Rodoviária de Três Marias",lat:-18.2045,lng:-45.2268,conf:false,rx:"rodovi[aá]ria.*(tr[eê]s marias|\\btm\\b)|rod\\.? ?tm\\b"},
+  {id:"rodbh",cat:"rod",name:"Rod BH",addr:"Rodoviária de BH · Centro",lat:-19.9137,lng:-43.9413,conf:true,rx:"rodovi[aá]ria( de| da)?( bh| belo horizonte)?\\b|rod\\.? ?bh\\b"},
+  {id:"bhshop",cat:"shop",name:"BH Shopping",addr:"BR-356, 3049 · Belvedere, BH",lat:-19.9741876,lng:-43.9445742,conf:true,rx:"\\bbh shopping"},
+  {id:"diamond",cat:"shop",name:"Diamond Mall",addr:"Av. Olegário Maciel, 1600 · Santo Agostinho, BH",lat:-19.9279851,lng:-43.9474041,conf:true,rx:"diamond"},
+  {id:"savassi",cat:"shop",name:"Pátio Savassi",addr:"Av. do Contorno, 6061 · São Pedro, BH",lat:-19.9404693,lng:-43.9338668,conf:true,rx:"patio savassi"},
+  {id:"scidade",cat:"shop",name:"Shopping Cidade",addr:"Rua dos Tupis, 337 · Centro, BH",lat:-19.9215358,lng:-43.9401582,conf:true,rx:"shopping cidade"},
+  {id:"boulevard",cat:"shop",name:"Boulevard Shopping",addr:"Av. dos Andradas, 3000 · Santa Efigênia, BH",lat:-19.9206819,lng:-43.9201173,conf:true,rx:"boulevard"},
+  {id:"oiapoque",cat:"shop",name:"Shopping Oiapoque",addr:"Av. Oiapoque, 156 · Centro, BH",lat:-19.9128848,lng:-43.9394326,conf:true,rx:"oiapoque(?! eldorado)"},
+  {id:"xavantes",cat:"shop",name:"Shopping Xavantes",addr:"R. Curitiba, 149 · Centro, BH",lat:-19.9140126,lng:-43.9395221,conf:true,rx:"xavantes"},
+  {id:"delrey",cat:"shop",name:"Shopping Del Rey",addr:"Av. Pres. Carlos Luz, 3001 · Pampulha, BH",lat:-19.890625,lng:-43.9678786,conf:true,rx:"del ?rey"},
+  {id:"minas",cat:"shop",name:"Minas Shopping",addr:"Av. Cristiano Machado, 4000 · União, BH",lat:-19.8747536,lng:-43.9262403,conf:true,rx:"minas shopping"},
+  {id:"estacao",cat:"shop",name:"Shopping Estação BH",addr:"Av. Cristiano Machado, 11833 · Vila Cloris, BH",lat:-19.8207276,lng:-43.9471082,conf:true,rx:"shopping estacao|estacao bh"},
+  {id:"uai",cat:"shop",name:"Uai Shopping",addr:"R. Padre Pedro Pinto, 1500 · Venda Nova, BH",lat:-19.8123654,lng:-43.9629467,conf:true,rx:"uai shopping"},
+  {id:"centralpark",cat:"shop",name:"Central Park Shopping",addr:"R. Úrsula Paulino, 1321 · Betânia, BH",lat:-19.9596034,lng:-43.9868572,conf:true,rx:"central park"},
+  {id:"scontagem",cat:"shop",name:"Shopping Contagem",addr:"Av. Severino Ballesteros, 850 · Contagem",lat:-19.8805258,lng:-44.0382207,conf:true,rx:"shopping contagem"},
+  {id:"big",cat:"shop",name:"Big Shopping",addr:"Av. João César de Oliveira, 1275 · Eldorado, Contagem",lat:-19.9432465,lng:-44.0405579,conf:true,rx:"big shopping"},
+  {id:"oiapoqueeld",cat:"shop",name:"Oiapoque Eldorado",addr:"R. Mário Vital, 168 · Eldorado, Contagem",lat:-19.9431404,lng:-44.0414479,conf:true,rx:"oiapoque eldorado"},
+  {id:"power",cat:"shop",name:"ItaúPower Shopping",addr:"Av. Gen. David Sarnoff, 5160 · Contagem",lat:-19.9468559,lng:-44.0224559,conf:true,rx:"itau ?power|power shopping"},
+  {id:"somarcas",cat:"shop",name:"Só Marcas Outlet",addr:"R. Osório de Morais · Cidade Industrial, Contagem",lat:-19.9539679,lng:-44.0225507,conf:true,rx:"so marcas"},
+  {id:"ssl",cat:"shop",name:"Shopping Sete Lagoas",addr:"Av. Otávio Campelo Ribeiro, 2801 · Sete Lagoas",lat:-19.4736649,lng:-44.2712504,conf:true,rx:"shopping (de )?sete lagoas"},
+  {id:"ceasa",cat:"outro",name:"Ceasa",addr:"CeasaMinas · Contagem",lat:-19.8975,lng:-44.0465,conf:false,rx:"\\bceasa"}
+];
+
+const NUMW = {1:"Um",2:"Dois",3:"Três",4:"Quatro",5:"Cinco",6:"Seis",7:"Sete",8:"Oito",9:"Nove",10:"Dez",11:"Onze",12:"Doze",13:"Treze",14:"Quatorze",15:"Quinze",16:"Dezesseis",17:"Dezessete",18:"Dezoito",19:"Dezenove",20:"Vinte",25:"Vinte e Cinco",30:"Trinta",35:"Trinta e Cinco",40:"Quarenta",45:"Quarenta e Cinco",50:"Cinquenta"};
+
+/* ---------- utilidades ---------- */
+const fold = s => (s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const esc = s => String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const keyOf = (addr,city) => fold(addr+" "+city).replace(/\b(apto?|apartamento|ap\.?)\s*\d+\w*/g,"").replace(/[^a-z0-9]+/g," ").trim();
+function hav(a,b){const R=6371,t=x=>x*Math.PI/180,dl=t(b.lat-a.lat),dg=t(b.lng-a.lng);
+  const h=Math.sin(dl/2)**2+Math.cos(t(a.lat))*Math.cos(t(b.lat))*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
+
+/* ---------- leitura da mensagem ---------- */
+const PREFIX = /^\[\d{1,2}\/\d{1,2}(?:\/\d{2,4})?,?\s*\d{1,2}:\d{2}(?::\d{2})?\]\s*[^:]{1,40}:\s*/;
+const ADDR_START = /^(rua|r\.|av\.?|avenida|alameda|al\.|travessa|tv\.?|beco|pra[cç]a|p[cç]\.|rodovia|rod\.\s|estrada|br-?\s?\d|mg-?\s?\d|largo|anel)\b/i;
+const NUMBERED = /^[A-Za-zÀ-ú][\wÀ-ú .'-]{1,}?[,\s]+(?:n[º°o.]?\s*|nr\.?\s*|n[uú]mero\s*)?\d{1,5}[A-Za-z]?\b/;
+const PLACE_START = /^(hotel|motel|pousada|hostel|shopping|faculdade|universidade|aeroporto|rodovi[aá]ria|posto|loja|complexo|hospital|cl[ií]nica|escola|igreja|mercado|supermercado|mercearia|ceasa|condom[ií]nio|pres[ií]dio|penitenci[aá]ria|cefet|ufmg|puc|parque|clube|oficina|terminal|esta[cç][aã]o|minas shopping|ita[uú] power|drogaria|farm[aá]cia|padaria|restaurante|bar)\b/i;
+const COORD = /(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/;
+function coordIn(t){const m=String(t||"").match(COORD);if(!m)return null;const lat=+m[1],lng=+m[2];
+  if(Math.abs(lat)>35||lat>6||lng>-28||lng<-75)return null; // fora do Brasil
+  return {lat,lng};}
+const NOT_BAIRRO = /^(esquina|pr[oó]ximo|perto|em frente|em cima|embaixo|ao lado|port[aã]o|apto?|apartamento|casa|loja|procurar|retirar|fundos|bloco|vou|na |no |pegar|deixar|entregar|ligar|chamar|avisar|falar)/i;
+
+function matchFixed(line,fixed,defCity){
+  const f=fold(line).replace(/^para (o |a |os |as )?/,"").trim();
+  for(const p of fixed){
+    if(!p.rx)continue;
+    try{ if(new RegExp(p.rx,"i").test(f)){
+      if(p.id==="rodbh" && /^rodoviaria$/.test(f)){ // só "rodoviária": decide pela cidade
+        if(defCity==="Sete Lagoas")return fixed.find(x=>x.id==="rodsl")||p;
+        if(defCity==="Três Marias")return fixed.find(x=>x.id==="rodtm")||p;
+      }
+      return p; } }catch(e){}
+  }
+  return null;
+}
+function cityIn(text){
+  for(const [c,rx] of CITY_RX) if(rx.test(text)) return c;
+  return null;
+}
+function splitAddr(a){
+  // separa rua, número e o resto (bairro etc.)
+  const n=a.match(/^((?:rua|r\.|av\.?|avenida|travessa|tv\.?|beco)\s+\d{1,3})[,\s]+(?:n[º°o.]?\s*|nr\.?\s*|n[uú]mero\s*)?(\d{1,5}[A-Za-z]?)\b\s*[,.\-–]*\s*(.*)$/i);
+  if(n) return {street:n[1].trim(),num:n[2],rest:n[3].trim()};
+  const m=a.match(/^(.*?)[,\s]+(?:n[º°o.]?\s*|nr\.?\s*|n[uú]mero\s*)?(\d{1,5}[A-Za-z]?)\b\s*[,.\-–]*\s*(.*)$/i);
+  if(!m) return {street:a.trim(),num:"",rest:""};
+  return {street:m[1].replace(/[,\s]+$/,"").trim(),num:m[2],rest:m[3].trim()};
+}
+function cleanRest(r){
+  return r.replace(/\b(apto?\.?|apartamento|ap\.?)\s*\d+\w*/gi,"").replace(/\bt[eé]rreo\b/gi,"")
+    .replace(/\bbairro\s*:?\s*/gi,"").replace(/-\s*MG\b.*$/i,"").replace(/\b\d{5}-?\d{3}\b/,"")
+    .replace(/^[\s,.\-–]+|[\s,.\-–]+$/g,"").trim();
+}
+function parseMessage(text,fixed,defCity){
+  const lines=text.split(/\r?\n/);
+  const msgs=[];let cur=[];const anyPrefix=lines.some(x=>PREFIX.test(x.trim()));
+  for(let raw of lines){
+    let l=raw.trim();
+    const hasP=PREFIX.test(l);
+    if(hasP){if(cur.length)msgs.push(cur);cur=[];l=l.replace(PREFIX,"");}
+    if(!l){ if(cur.length&&!anyPrefix){msgs.push(cur);cur=[];} continue; }
+    cur.push(l);
+  }
+  if(cur.length)msgs.push(cur);
+  const stops=[];let pendingEnc=false;
+  for(const msg of msgs){
+    let s=null;
+    const start=(o)=>{s=Object.assign({id:"s"+Math.random().toString(36).slice(2,8),kind:pendingEnc?"enc":"pass",addr:"",city:"",bairro:"",nome:"",valor:"",notes:[],status:"pending"},o);
+      pendingEnc=false;stops.push(s);};
+    for(let l of msg){
+      l=l.replace(/^[*_~]+|[*_~]+$/g,"").replace(/\*/g,"").trim();
+      if(!l)continue;
+      const co=(/maps|goo\.gl|waze|loc|^-?\d/i.test(l))?coordIn(l):null;
+      if(co){ if(!s||(s.addr&&s.userPin))start({addr:"Localização enviada"});
+        Object.assign(s,{lat:co.lat,lng:co.lng,userPin:true,precise:true,status:"ok",cityGuess:false}); if(!s.addr)s.addr="Localização enviada"; continue; }
+      if(/^encomenda\s*\d*\s*:?$/i.test(l)){ pendingEnc=true; if(s&&!s.addr)s.kind="enc"; continue; }
+      // valor
+      let valor="";const vm=l.match(/(?:R?\$)\s*([\d.,]+)/i);
+      if(vm){valor=vm[1].replace(/\.00$|,00$/,"");l=l.replace(vm[0],"").replace(/[,\s]+$/,"").trim();}
+      const fx=matchFixed(l,fixed,defCity);
+      const isAddr=(ADDR_START.test(l)||NUMBERED.test(l))&&!/^km\b/i.test(l);
+      const isPlace=PLACE_START.test(l)||/^para\s/i.test(l);
+      const nm=l.match(/(?:em nome d[eoa]s?|procurar(?: (?:o|a|pel[oa]))?|retirar com|falar com|encomenda d[oa])\s*:?\s*(.+)/i);
+      if(nm && !isAddr && !fx){ if(!s&&stops.length)s=stops[stops.length-1]; if(!s)start({}); s.nome=s.nome?s.nome+" / "+nm[1]:nm[1]; if(valor)s.valor=valor; continue; }
+      if(fx && (!s||s.addr)){ start({addr:fx.name,fixed:fx.id,kind:fx.posto?"posto":(pendingEnc?"enc":"pass")}); if(valor)s.valor=valor; continue; }
+      if(fx && s && !s.addr){ Object.assign(s,{addr:fx.name,fixed:fx.id}); if(fx.posto)s.kind="posto"; continue; }
+      if((isAddr||isPlace) && (!s||s.addr)){
+        let a=l.replace(/^para\s+(o |a |os |as )?/i,"");
+        start({addr:a}); if(valor)s.valor=valor; continue;
+      }
+      if(!s){ start({addr:l.replace(/^para\s+(o |a |os |as )?/i,"")}); if(valor)s.valor=valor; continue; }
+      if(!s.addr){ s.addr=l; continue; }
+      if(valor && !s.valor)s.valor=valor;
+      const bm=l.match(/^bairro\s*:?\s*(.+)/i);
+      if(bm){s.bairro=bm[1];continue;}
+      if(!s.bairro && !s.fixed && l.split(/\s+/).length<=4 && !NOT_BAIRRO.test(l) && !/\d/.test(l) && !cityIn(l)){ s.bairro=l; continue; }
+      if(l) s.notes.push(l);
+    }
+  }
+  // cidade, bairro e limpeza
+  for(const s of stops){
+    if(s.fixed){s.city="";continue;}
+    const sp=splitAddr(s.addr);
+    let city=null;
+    const segs=s.addr.split(/\s[-–]\s|,|\//).slice(1).join(" | ");
+    city=cityIn(segs+" | "+sp.rest)||cityIn(s.notes.join(" | "))||cityIn(s.bairro);
+    if(!city){const m=s.addr.match(/(tr[eê]s marias|belo horizonte|contagem|sete lagoas|vespasiano|sabar[aá]|betim|ribeir[aã]o das neves|\bbh)\s*$/i); if(m)city=cityIn(m[1]);}
+    if(!city && /^(r\.|rua|av)/i.test(s.addr)===false && cityIn(s.addr) && !sp.num) city=cityIn(s.addr); // "Para Sete Lagoas"
+    if(!city){const g=s.addr.match(/[-,]\s*([A-ZÀ-Ú][A-Za-zÀ-ú' ]{2,}?)\s*[-\/]\s*([A-Z]{2})\b/); if(g)city=g[1].trim();}
+    s.cityGuess=!city&&!s.userPin;
+    s.city=city||defCity;
+    if(sp.num){
+      let rest=cleanRest(sp.rest);
+      for(const [c,rx] of CITY_RX) rest=rest.replace(new RegExp(rx.source,"ig"),"");
+      rest=rest.replace(/^[\s,.\-–]+|[\s,.\-–]+$/g,"").trim();
+      if(rest && !s.bairro) s.bairro=rest;
+      const apt=(sp.rest.match(/\b(apto?\.?|apartamento|ap\.?)\s*\d+\w*/i)||[])[0];
+      if(apt) s.notes.unshift(apt);
+      s.addr=sp.street+", "+sp.num;
+    }else{
+      s.addr=s.addr.replace(/\s[-–]\s.*$/,"").trim();
+    }
+  }
+  return stops.filter(s=>s.addr);
+}
+function variants(s){
+  const sp=splitAddr(s.addr);
+  const norm=st=>st.replace(/\bW\s?(\d{1,2})\b/gi,(m,n)=>NUMW[+n]?"W "+NUMW[+n]:m)
+    .replace(/^(rua|r\.)\s+(\d{1,2})$/i,(m,a,n)=>NUMW[+n]?"Rua "+NUMW[+n]:m);
+  const street=/^(rua|r\.|av|avenida|al|travessa|tv|beco|pra|rod|estrada|br|mg)/i.test(sp.street)?sp.street:("Rua "+sp.street);
+  const out=[];const add=q=>{if(q&&!out.includes(q))out.push(q);};
+  const tail=", "+s.city+(CITIES[s.city]?", MG":"")+", Brasil";
+  add(sp.street+(sp.num?", "+sp.num:"")+tail);
+  add(norm(street)+(sp.num?", "+sp.num:"")+tail);
+  if(s.bairro) add(norm(street)+(sp.num?", "+sp.num:"")+", "+s.bairro+tail);
+  add(norm(street)+tail);
+  return out;
+}
+/* ordem pela distância: força bruta até 8 paradas, senão vizinho + 2-opt */
+function orderLocal(start,stops,end){
+  const n=stops.length; if(n<2)return stops.map((_,i)=>i);
+  const d=(a,b)=>hav(a,b);
+  const cost=perm=>{let c=d(start,stops[perm[0]]);for(let i=1;i<perm.length;i++)c+=d(stops[perm[i-1]],stops[perm[i]]);if(end)c+=d(stops[perm[perm.length-1]],end);return c;};
+  if(n<=8){
+    let best=null,bc=Infinity;const idx=[...Array(n).keys()];
+    const permute=(a,k)=>{if(k===a.length){const c=cost(a);if(c<bc){bc=c;best=a.slice();}return;}
+      for(let i=k;i<a.length;i++){[a[k],a[i]]=[a[i],a[k]];permute(a,k+1);[a[k],a[i]]=[a[i],a[k]];}};
+    permute(idx,0);return best;
+  }
+  const left=new Set(stops.map((_,i)=>i));let cur=start,p=[];
+  while(left.size){let bi=-1,bd=Infinity;for(const i of left){const x=d(cur,stops[i]);if(x<bd){bd=x;bi=i;}}p.push(bi);left.delete(bi);cur=stops[bi];}
+  let imp=true;while(imp){imp=false;for(let i=0;i<n-1;i++)for(let j=i+1;j<n;j++){const q=p.slice(0,i).concat(p.slice(i,j+1).reverse(),p.slice(j+1));if(cost(q)+1e-9<cost(p)){p=q;imp=true;}}}
+  return p;
+}
+</script>
+
+<script>
+{
+/* ---------- estado ---------- */
+const LS="rotasDaniel.v1";
+let S={key:"",gkey:"",cc:{},bairros:{},fixed:FIXED_DEFAULT.map(x=>({...x})),learned:{},route:{start:"home",startFixed:"vapt",end:"free",city:"Três Marias",stops:[],order:null,done:{},gps:null,info:null}};
+try{const j=JSON.parse(localStorage.getItem(LS)||"null");if(j){S=Object.assign(S,j);
+  for(const f of FIXED_DEFAULT){ const o=S.fixed.find(x=>x.id===f.id); if(!o) S.fixed.push({...f}); else {o.cat=f.cat;o.name=f.name;o.rx=f.rx;} }
+  for(const f of S.fixed) if(!f.cat) f.cat="outro"; S.cc=S.cc||{};S.bairros=S.bairros||{};
+  if((S.ver||0)<8){S.learned={};S.route.stops=[];S.route.order=null;S.ver=8;}}}catch(e){}
+S.ver=8;
+const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){}};
+const $=id=>document.getElementById(id);
+const R=()=>S.route;
+const fixedById=id=>S.fixed.find(f=>f.id===id);
+function toast(t,ms=2600){const el=$("toast");el.textContent=t;el.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>el.style.display="none",ms);}
+
+/* ---------- abas ---------- */
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b));
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="v-"+b.dataset.v));
+  if(b.dataset.v==="lugares")renderPlaces();
+  if(b.dataset.v==="ajustes"){$("keyIn").value=S.key||"";$("gKeyIn").value=S.gkey||"";}
+  window.scrollTo(0,0);
+});
+
+/* ---------- saída / fim / cidade ---------- */
+function groupOpts(val,txt,keep=()=>true){
+  return CATS.map(([c,n])=>{const it=S.fixed.filter(f=>f.cat===c&&keep(f));return it.length?`<optgroup label="${esc(n)}">`+it.map(f=>`<option value="${esc(val(f))}">${esc(txt(f))}</option>`).join("")+`</optgroup>`:"";}).join("");
+}
+function fillSelects(){
+  const opts=groupOpts(f=>f.id,f=>f.name+" — "+f.addr);
+  $("startFixed").innerHTML=opts;$("startFixed").value=R().startFixed;
+  $("endSel").innerHTML=`<option value="free">Termina na última parada</option><option value="home">Volta pra casa (Jatobá, 24)</option>`+groupOpts(f=>"f:"+f.id,f=>"Termina em "+f.name,f=>f.id!=="casa");
+  $("endSel").value=R().end;
+  $("citySel").value=R().city;
+  document.querySelectorAll("#startSeg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.s===R().start));
+  $("startFixed").style.display=R().start==="fixed"?"block":"none";
+}
+document.querySelectorAll("#startSeg button").forEach(b=>b.onclick=()=>{
+  R().start=b.dataset.s;R().order=null;save();fillSelects();renderRes();
+  if(b.dataset.s==="gps")getGPS();
+});
+$("startFixed").onchange=e=>{R().startFixed=e.target.value;R().order=null;save();renderRes();};
+$("endSel").onchange=e=>{R().end=e.target.value;R().order=null;save();renderRes();};
+$("citySel").onchange=e=>{R().city=e.target.value.trim()||"Três Marias";save();};
+$("cityList").innerHTML=Object.keys(CITIES).map(c=>`<option value="${esc(c)}">`).join("");
+function getGPS(){
+  if(!navigator.geolocation){toast("Este navegador não libera a localização.");return Promise.resolve(null);}
+  return new Promise(res=>navigator.geolocation.getCurrentPosition(p=>{
+    R().gps={lat:p.coords.latitude,lng:p.coords.longitude,at:Date.now()};save();toast("Localização pega ✓");res(R().gps);
+  },()=>{toast("Não consegui sua localização. Libere o GPS pro navegador.");res(null);},{enableHighAccuracy:true,timeout:15000}));
+}
+function startPoint(){
+  const r=R();
+  if(r.start==="gps")return r.gps?{lat:r.gps.lat,lng:r.gps.lng,name:"Onde estou"}:null;
+  const f=fixedById(r.start==="home"?"casa":r.startFixed);
+  return f?{lat:f.lat,lng:f.lng,name:f.name}:null;
+}
+function endPoint(){
+  const e=R().end;if(e==="free")return null;
+  const f=fixedById(e==="home"?"casa":e.slice(2));return f?{lat:f.lat,lng:f.lng,name:f.name}:null;
+}
+
+/* ---------- paradas ---------- */
+$("parseBtn").onclick=()=>{
+  const t=$("msg").value.trim();if(!t){toast("Cole a mensagem primeiro.");return;}
+  const novos=parseMessage(t,S.fixed,R().city);
+  if(!novos.length){toast("Não achei endereço nessa mensagem.");return;}
+  for(const s of novos)if(!s.userPin)resolveKnown(s);
+  R().stops.push(...novos);R().order=null;save();renderStops();renderRes();
+  $("msg").value="";toast(novos.length+(novos.length>1?" paradas lidas":" parada lida"));
+  findAll(true);
+};
+$("clearBtn").onclick=()=>{
+  if($("clearBtn").dataset.arm!=="1"){$("clearBtn").dataset.arm="1";$("clearBtn").textContent="Tocar de novo pra limpar";setTimeout(()=>{$("clearBtn").dataset.arm="";$("clearBtn").textContent="Limpar tudo";},3000);return;}
+  Object.assign(R(),{stops:[],order:null,done:{},info:null});$("clearBtn").dataset.arm="";$("clearBtn").textContent="Limpar tudo";save();renderStops();renderRes();
+};
+function resolveKnown(s){
+  if(s.fixed){const f=fixedById(s.fixed);if(f){Object.assign(s,{lat:f.lat,lng:f.lng,status:f.conf?"ok":"ask",label:f.addr,precise:true});return true;}}
+  const k=keyOf(s.addr,s.city);const L=S.learned[k];
+  if(L){Object.assign(s,{lat:L.lat,lng:L.lng,status:"ok",label:L.label||"",precise:!!L.pin,userPin:!!L.pin});return true;}
+  return false;
+}
+const kindName={pass:"Passageiro",enc:"Encomenda",posto:"Parada"};
+function stopInfo(s){
+  const st={ok:s.userPin||s.fixed?["ok","Local confirmado"]:s.gGood?["ok","Achado pelo Google"]:["ok","Achado pelo nome"],ask:["ask","Confirmar no mapa"],none:["none","Não achei — marque no mapa"],pending:["ask",s.offline?"Sem conexão com o mapa":"Procurando…"]}[s.status]||["ask","?"];
+  return `<span class="tag ${s.kind==="enc"?"enc":""}">${kindName[s.kind]}</span><span class="tag ${st[0]}">${st[1]}</span>`
+   +(s.cityGuess&&!s.fixed?`<span class="tag ask">Cidade não veio na mensagem</span>`:"")
+   +(!s.fixed&&s.lat!=null&&!s.precise?`<span class="tag ask">Só achei a rua, não o número</span>`:"")
+   +`<div class="meta">${esc([s.bairro,s.fixed?"":s.city].filter(Boolean).join(" · "))}</div>`
+   +(s.cityHint?`<div class="meta" style="color:var(--warn)">${esc(s.cityHint)}</div>`:"")
+   +(s.nome?`<div class="meta">👤 ${esc(s.nome)}</div>`:"")
+   +(s.notes.length?`<div class="meta">${esc(s.notes.join(" · "))}</div>`:"");
+}
+function renderStops(){
+  const r=R();$("stopsCard").style.display=r.stops.length?"block":"none";
+  $("stops").innerHTML=r.stops.map((s,i)=>`
+  <div class="stop ${s.kind}" data-id="${esc(s.id)}">
+    <div class="num">${i+1}</div>
+    <div>
+      <div class="addr">${esc(s.addr)}</div>${stopInfo(s)}
+      <div class="acts">
+        <button class="btn sm ghost" data-a="map">Ver no mapa</button>
+        <button class="btn sm ghost" data-a="edit">Editar</button>
+        <button class="btn sm ghost" data-a="del" aria-label="Tirar parada">Tirar</button>
+      </div>
+      <div class="edit">
+        <label class="f">Endereço</label><input type="text" data-k="addr" value="${esc(s.addr)}">
+        <label class="f">Bairro</label><input type="text" data-k="bairro" value="${esc(s.bairro)}">
+        <label class="f">Cidade</label><input type="text" data-k="city" list="cityList" value="${esc(s.city)}" autocomplete="off">
+        <label class="f">Tipo</label><select data-k="kind">${Object.entries(kindName).map(([k,v])=>`<option value="${k}" ${k===s.kind?"selected":""}>${v}</option>`).join("")}</select>
+        <label class="f">Em nome de / procurar</label><input type="text" data-k="nome" value="${esc(s.nome)}">
+        <button class="btn main sm" data-a="saveEdit" style="margin-top:8px">Salvar</button>
+      </div>
+    </div>
+  </div>`).join("");
+  $("addFixedSel").innerHTML=`<option value="">+ Adicionar posto, shopping, rodoviária…</option>`+groupOpts(f=>f.id,f=>f.name,f=>f.id!=="casa");
+  const nAsk=r.stops.filter(s=>s.status!=="ok").length;
+  $("orderHint").textContent=nAsk?`Falta confirmar ${nAsk} ${nAsk>1?"endereços":"endereço"} no mapa.`:"";
+}
+$("stops").onclick=e=>{
+  const b=e.target.closest("button[data-a]");if(!b)return;
+  const el=b.closest(".stop");const s=R().stops.find(x=>x.id===el.dataset.id);if(!s)return;
+  const a=b.dataset.a;
+  if(a==="del"){R().stops=R().stops.filter(x=>x!==s);R().order=null;save();renderStops();renderRes();}
+  if(a==="edit")el.classList.toggle("editing");
+  if(a==="map")openPicker(s);
+  if(a==="saveEdit"){
+    const old=keyOf(s.addr,s.city);
+    el.querySelectorAll("[data-k]").forEach(i=>s[i.dataset.k]=i.value.trim());
+    if(keyOf(s.addr,s.city)!==old && !s.fixed){s.status="pending";delete s.lat;resolveKnown(s);}
+    R().order=null;save();renderStops();renderRes();
+    if(s.status==="pending")findOne(s).then(()=>{save();renderStops();});
+  }
+};
+$("addFixedSel").onchange=e=>{
+  const v=e.target.value;e.target.value="";if(!v)return;const f=fixedById(v);
+  const s={id:"s"+Math.random().toString(36).slice(2,8),kind:f.posto?"posto":"pass",addr:f.name,fixed:f.id,city:"",bairro:"",nome:"",valor:"",notes:[],status:"pending"};
+  resolveKnown(s);R().stops.push(s);R().order=null;save();renderStops();renderRes();toast(f.name+" adicionado");
+};
+$("addManual").onclick=()=>{
+  const s={id:"s"+Math.random().toString(36).slice(2,8),kind:"pass",addr:"Novo endereço",city:R().city,bairro:"",nome:"",valor:"",notes:[],status:"none"};
+  R().stops.push(s);save();renderStops();
+  const el=document.querySelector(`.stop[data-id="${s.id}"]`);el.classList.add("editing");el.querySelector("input").select();
+};
+$("findAll").onclick=()=>findAll(false);
+let queue=[];
+$("reviewBtn").onclick=()=>{queue=R().stops.filter(s=>s.status!=="ok").map(s=>s.id);if(!queue.length){toast("Tudo confirmado ✓");return;}nextReview();};
+function nextReview(){const id=queue.shift();const s=R().stops.find(x=>x.id===id);if(s)openPicker(s,()=>{if(queue.length)setTimeout(nextReview,250);else toast("Tudo conferido ✓");});}
+
+/* ---------- Google ---------- */
+let gmP=null,gmAuthFail=false;
+function loadGoogle(){
+  if(!S.gkey||gmAuthFail)return Promise.reject(new Error("sem chave do Google"));
+  if(window.google&&google.maps&&google.maps.Geocoder&&google.maps.Map)return Promise.resolve();
+  if(gmP)return gmP;
+  gmP=new Promise((res,rej)=>{
+    window.__gmInit=()=>res();
+    window.gm_authFailure=()=>{gmAuthFail=true;toast("O Google recusou a chave. Confira em Ajustes.",5000);};
+    const sc=document.createElement("script");
+    sc.src=`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(S.gkey)}&v=weekly&language=pt-BR&region=BR&callback=__gmInit`;
+    sc.async=true;sc.onerror=()=>{gmP=null;rej(new Error("Google não carregou"));};
+    document.head.appendChild(sc);
+    setTimeout(()=>rej(new Error("Google demorou demais")),15000);
+  });
+  return gmP;
+}
+const gComp=(x,t)=>(x.address_components.find(c=>c.types.includes(t))||{}).long_name||"";
+async function geocodeGoogle(q){
+  await loadGoogle();if(gmAuthFail)throw new Error("chave do Google recusada");
+  let r;
+  try{r=await new google.maps.Geocoder().geocode({address:q,region:"br",componentRestrictions:{country:"BR"}});}
+  catch(e){if(e&&(e.code==="ZERO_RESULTS"||String(e).includes("ZERO_RESULTS")))return [];throw e;}
+  return r.results.map(x=>{
+    const lt=x.geometry.location_type;
+    const house=x.types.some(t=>["street_address","premise","subpremise","establishment","point_of_interest"].includes(t));
+    const prec=house&&(lt==="ROOFTOP"||lt==="RANGE_INTERPOLATED");
+    return {lat:x.geometry.location.lat(),lng:x.geometry.location.lng(),label:x.formatted_address,precise:prec,good:prec&&!x.partial_match,src:"g",
+      city:gComp(x,"administrative_area_level_2")||gComp(x,"locality"),types:x.types,bairro:gComp(x,"sublocality_level_1")||gComp(x,"sublocality")||gComp(x,"neighborhood")};
+  });
+}
+async function geocodeAny(q,city){
+  if(S.gkey&&!gmAuthFail){try{return await geocodeGoogle(q);}catch(e){console.log("google",e);}}
+  return S.key?await geocodeHERE(q,city):await geocodeOSM(q);
+}
+
+/* ---------- busca de endereço ---------- */
+async function geocodeHERE(q,city){
+  const c=city?(CITIES[city]||S.cc[city]):null;
+  const u=`https://geocode.search.hereapi.com/v1/geocode?q=${encodeURIComponent(q)}&in=countryCode:BRA${c?`&at=${c[0]},${c[1]}`:""}&limit=5&lang=pt-BR&apiKey=${encodeURIComponent(S.key)}`;
+  const r=await fetch(u);if(!r.ok)throw new Error("HERE "+r.status);
+  const j=await r.json();
+  return (j.items||[]).map(it=>({lat:it.position.lat,lng:it.position.lng,label:it.address?.label||it.title,
+    precise:it.resultType==="houseNumber"||it.resultType==="place",
+    good:it.resultType==="houseNumber"&&(it.scoring?.queryScore??0)>=0.9}));
+}
+let lastNom=0;
+async function geocodeOSM(q){
+  const wait=Math.max(0,1100-(Date.now()-lastNom));if(wait)await new Promise(r=>setTimeout(r,wait));lastNom=Date.now();
+  const u=`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=br&accept-language=pt-BR&q=${encodeURIComponent(q)}`;
+  const r=await fetch(u);if(!r.ok)throw new Error("OSM "+r.status);
+  const j=await r.json();
+  return j.map(it=>({lat:+it.lat,lng:+it.lon,label:it.display_name.split(",").slice(0,4).join(","),precise:!!(it.address&&it.address.house_number),good:false}));
+}
+async function cityCenter(city){
+  if(CITIES[city])return CITIES[city];
+  if(S.cc[city])return S.cc[city];
+  try{const r=await geocodeAny(city+", Brasil",null);
+    if(r.length){S.cc[city]=[r[0].lat,r[0].lng];save();return S.cc[city];}}catch(e){}
+  return null;
+}
+let netFail=false;
+async function candidatesFor(s){
+  const all=[];const c=await cityCenter(s.city);netFail=false;
+  for(const q of variants(s)){
+    let list=[];
+    try{list=await geocodeAny(q,s.city);}catch(e){console.log(e);netFail=true;break;}
+    for(const x of list){
+      if(c && hav({lat:c[0],lng:c[1]},x)>40)continue; // fora da cidade
+      if(!all.some(y=>hav(x,y)<0.06))all.push(x);
+    }
+    if(all.some(x=>x.good)||all.length>=3)break;
+  }
+  return all.slice(0,6);
+}
+const BAIRRO_CITIES=["Três Marias","Belo Horizonte","Contagem","Sete Lagoas","Ribeirão das Neves","Vespasiano","Betim","Santa Luzia","Sabará","Curvelo"];
+async function bairroIn(bairro,city){
+  const b=fold(bairro).trim();
+  if(S.gkey&&!gmAuthFail){
+    try{const r=await geocodeGoogle(bairro+", "+city+", MG, Brasil");
+      return r.some(x=>fold(x.city)===fold(city)&&x.types.some(t=>/sublocality|neighborhood/.test(t))&&(fold(x.bairro).includes(b)||b.includes(fold(x.bairro))));
+    }catch(e){console.log(e);}
+  }
+  if(S.key){
+    const u=`https://geocode.search.hereapi.com/v1/geocode?q=${encodeURIComponent(bairro+", "+city+", MG, Brasil")}&in=countryCode:BRA&types=area&limit=5&lang=pt-BR&apiKey=${encodeURIComponent(S.key)}`;
+    const r=await fetch(u);if(!r.ok)throw new Error("HERE "+r.status);const j=await r.json();
+    return (j.items||[]).some(it=>{const a=it.address||{};return fold(a.city)===fold(city)&&[a.district,a.subdistrict].some(x=>x&&(fold(x).includes(b)||b.includes(fold(x))));});
+  }
+  const wait=Math.max(0,1100-(Date.now()-lastNom));if(wait)await new Promise(r=>setTimeout(r,wait));lastNom=Date.now();
+  const u=`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=br&accept-language=pt-BR&q=${encodeURIComponent(bairro+", "+city+", Minas Gerais")}`;
+  const r=await fetch(u);if(!r.ok)throw new Error("OSM "+r.status);const j=await r.json();
+  return j.some(it=>{const a=it.address||{};const c=a.city||a.town||a.municipality||a.village||"";
+    return fold(c)===fold(city)&&[a.suburb,a.neighbourhood,a.quarter,a.city_district,a.residential].some(x=>x&&(fold(x).includes(b)||b.includes(fold(x))));});
+}
+async function guessCity(s){
+  // a mensagem não disse a cidade: descobre pelo bairro, em vez de supor
+  const b=fold(s.bairro).trim();
+  if(!b||b.length<3||/^(centro|industrial|jardim|vila|nova|novo)$/.test(b))return;
+  if(S.bairros[b]){s.city=S.bairros[b];s.cityGuess=false;s.cityHint="Cidade pelo bairro "+s.bairro+" (já confirmado antes)";return;}
+  toast("Descobrindo a cidade pelo bairro "+s.bairro+"…");
+  const def=R().city,order=[def,...BAIRRO_CITIES.filter(c=>c!==def)],found=[];
+  let fail=false;
+  for(const c of order){
+    let ok=false;try{ok=await bairroIn(s.bairro,c);}catch(e){console.log(e);fail=true;break;}
+    if(ok){found.push(c);if(!S.key&&!S.gkey)break;}
+  }
+  if(fail&&!found.length){s.cityChecked=false;s.cityHint="Sem conexão com a pesquisa de mapa agora. Não deu pra conferir a cidade.";return;}
+  if(!found.length){s.cityHint="Não achei o bairro "+s.bairro+" em "+def+" nem na região. Confira a cidade.";return;}
+  s.city=found[0];
+  if(found[0]===def&&found.length===1){s.cityGuess=false;s.cityHint="";}
+  else s.cityHint=found.length>1?`O bairro ${s.bairro} existe em: ${found.join(", ")}. Usei ${found[0]}, confira.`:`Não existe ${s.bairro} em ${def}. Achei em ${found[0]}, confira.`;
+}
+async function findOne(s){
+  if(s.userPin&&s.lat!=null){s.status="ok";return;}
+  if(s.cityGuess&&!s.fixed&&!s.cityChecked){s.cityChecked=true;await guessCity(s);}
+  if(resolveKnown(s)){if(s.cityGuess)s.status="ask";return;}
+  const cands=await candidatesFor(s);s.cands=cands;
+  if(!cands.length){s.status=netFail?"pending":"none";if(netFail)s.offline=true;return;}
+  s.offline=false;
+  const good=cands.filter(x=>x.good);
+  Object.assign(s,{lat:cands[0].lat,lng:cands[0].lng,label:cands[0].label,precise:!!cands[0].precise,gGood:cands[0].src==="g"&&!!cands[0].good});
+  if(s.gGood&&s.cityGuess&&fold(cands[0].city)===fold(s.city)){s.cityGuess=false;s.cityHint="";} // o Google achou o número nessa cidade
+  if(s.gGood&&cands[0].bairro&&!s.bairro)s.bairro=cands[0].bairro;
+  s.status=s.gGood?((!s.cityGuess&&!s.cityHint)?"ok":"ask"):((good.length===1&&cands.length===1&&!s.cityGuess&&!s.cityHint)?"ok":"ask");
+}
+let busy=false;
+async function findAll(quiet){
+  if(busy)return;busy=true;
+  const list=R().stops.filter(s=>s.status==="pending"||(!quiet&&s.status==="none"));
+  for(const s of list){await findOne(s);save();renderStops();}
+  busy=false;
+  const nAsk=R().stops.filter(s=>s.status!=="ok").length;
+  if(nAsk)toast(`Confira ${nAsk} no mapa: toque em "Conferir no mapa".`,3500);
+}
+
+/* ---------- mapa ---------- */
+let map=null,layer=null,picked=null,pickCb=null,selectFn=null;
+$("pasteGo").onclick=()=>{const c=coordIn($("pasteLoc").value);
+  if(!c){toast("Não achei a coordenada. No Google Maps, segure o dedo na casa e copie os números (ex.: -18.2118, -45.2352).",5000);return;}
+  if($("gmap").style.display==="block"&&gm){gm.setCenter({lat:c.lat,lng:c.lng});gm.setZoom(19);}else if(map)map.setView([c.lat,c.lng],18);
+  selectFn&&selectFn({lat:c.lat,lng:c.lng,label:"Localização colada"},-1);$("pasteLoc").value="";};
+function pinIcon(txt,cls){return L.divIcon({className:"",html:`<div class="pin ${cls||""}"><span>${esc(txt)}</span></div>`,iconSize:[34,34],iconAnchor:[6,32]});}
+let gm=null,gmk=[],gcustom=null;
+function candList(cands,onPick){
+  $("cands").innerHTML=cands.length?cands.map((c,i)=>`<button class="cand" data-i="${i}"><span class="k">${i+1}</span><span>${esc(c.label)}${c.precise?"":' <em style="color:var(--warn);font-style:normal">· só a rua, sem o número</em>'}</span></button>`).join("")
+    :`<p class="hint">Não achei pelo nome. Arraste o mapa, dê zoom e toque no lugar certo.</p>`;
+  $("cands").onclick=e=>{const b=e.target.closest(".cand");if(b)onPick(+b.dataset.i);};
+}
+function openMapG(title,sub,cands,center,cb){
+  $("mapTitle").textContent=title;$("mapSub").textContent=sub;$("mapDlg").classList.add("on");
+  $("map").style.display="none";$("gmap").style.display="block";
+  pickCb=cb;picked=null;$("mapOk").disabled=true;$("mapOk").textContent="Usar este";
+  if(!gm){
+    gm=new google.maps.Map($("gmap"),{center:{lat:-18.2073,lng:-45.229},zoom:15,mapTypeId:S.gType||"hybrid",streetViewControl:false,fullscreenControl:false,
+      clickableIcons:false,gestureHandling:"greedy",mapTypeControl:true,mapTypeControlOptions:{mapTypeIds:["roadmap","hybrid"]}});
+    gm.addListener("maptypeid_changed",()=>{S.gType=gm.getMapTypeId();save();});
+    gm.addListener("click",e=>selectFn&&selectFn({lat:e.latLng.lat(),lng:e.latLng.lng(),label:"Ponto marcado no mapa",precise:true},-1));
+  }
+  gmk.forEach(m=>m.setMap(null));gmk=[];if(gcustom){gcustom.setMap(null);gcustom=null;}
+  gmk=cands.map((c,i)=>{const m=new google.maps.Marker({position:{lat:c.lat,lng:c.lng},map:gm,label:{text:String(i+1),color:"#1a1500",fontWeight:"700"}});m.addListener("click",()=>select(c,i));return m;});
+  candList(cands,i=>{select(cands[i],i);gm.setCenter({lat:cands[i].lat,lng:cands[i].lng});gm.setZoom(19);});
+  setTimeout(()=>{
+    if(cands.length>1){const b=new google.maps.LatLngBounds();cands.forEach(c=>b.extend({lat:c.lat,lng:c.lng}));gm.fitBounds(b,60);}
+    else if(cands.length===1){gm.setCenter({lat:cands[0].lat,lng:cands[0].lng});gm.setZoom(19);select(cands[0],0);}
+    else if(center){gm.setCenter({lat:center[0],lng:center[1]});gm.setZoom(15);} else {gm.setCenter({lat:-15.8,lng:-47.9});gm.setZoom(5);}
+  },60);
+  selectFn=select;
+  function select(c,i){
+    picked=Object.assign({},c,{custom:i===-1});$("mapOk").disabled=false;
+    $("remember").checked=(i===-1);
+    $("mapOk").textContent=i===-1?"Usar este ponto":(c.good?"Usar este":"Usar (aproximado)");
+    document.querySelectorAll(".cand").forEach(b=>b.classList.toggle("sel",+b.dataset.i===i));
+    if(gcustom){gcustom.setMap(null);gcustom=null;}
+    gmk.forEach((m,j)=>m.setOpacity(i===-1||j===i?1:0.5));
+    if(i===-1)gcustom=new google.maps.Marker({position:{lat:c.lat,lng:c.lng},map:gm,label:{text:"✓",color:"#1a1500",fontWeight:"700"}});
+  }
+}
+function openMap(title,sub,cands,center,cb){
+  if(S.gkey&&!gmAuthFail&&window.google&&google.maps&&google.maps.Map)return openMapG(title,sub,cands,center,cb);
+  $("map").style.display="block";$("gmap").style.display="none";
+  $("mapTitle").textContent=title;$("mapSub").textContent=sub;$("mapDlg").classList.add("on");
+  pickCb=cb;picked=null;$("mapOk").disabled=true;
+  if(!map){
+    map=L.map("map",{zoomControl:true});
+    const esri=n=>`https://server.arcgisonline.com/ArcGIS/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`;
+    const esriDark=L.layerGroup([L.tileLayer(esri("Canvas/World_Dark_Gray_Base"),{maxZoom:19,maxNativeZoom:16,attribution:"© Esri"}),L.tileLayer(esri("Canvas/World_Dark_Gray_Reference"),{maxZoom:19,maxNativeZoom:16})]);
+    let escuro=esriDark;
+    if(S.key){
+      escuro=L.tileLayer(`https://maps.hereapi.com/v3/base/mc/{z}/{x}/{y}/png8?style=explore.night&apiKey=${encodeURIComponent(S.key)}`,{maxZoom:20,attribution:"© HERE"});
+      let errs=0;escuro.on("tileerror",()=>{if(++errs===4&&map.hasLayer(escuro)){map.removeLayer(escuro);esriDark.addTo(map);toast("Mapa da HERE não carregou, usei outro.");}});
+    }
+    const ruas=L.tileLayer(esri("World_Street_Map"),{maxZoom:20,maxNativeZoom:18,attribution:"© Esri"});
+    const sat=L.layerGroup([L.tileLayer(esri("World_Imagery"),{maxZoom:20,maxNativeZoom:17,attribution:"© Esri"}),L.tileLayer(esri("Reference/World_Transportation"),{maxZoom:20,maxNativeZoom:17})]);
+    const base={"Escuro":escuro,"Ruas":ruas,"Satélite":sat};
+    if(S.key)base["Satélite HERE"]=L.tileLayer(`https://maps.hereapi.com/v3/background/mc/{z}/{x}/{y}/jpeg?style=satellite.day&apiKey=${encodeURIComponent(S.key)}`,{maxZoom:20,attribution:"© HERE"});
+    (base[S.mapLayer]||escuro).addTo(map);
+    L.control.layers(base,null,{position:"topright"}).addTo(map);
+    map.on("baselayerchange",e=>{S.mapLayer=e.name;save();});
+    map.on("click",ev=>select({lat:ev.latlng.lat,lng:ev.latlng.lng,label:"Ponto marcado no mapa",precise:true},-1));
+  }
+  layer&&layer.remove();layer=L.layerGroup().addTo(map);
+  const ms=cands.map((c,i)=>{const m=L.marker([c.lat,c.lng],{icon:pinIcon(i+1)}).addTo(layer);m.on("click",()=>select(c,i));return m;});
+  $("cands").innerHTML=cands.length?cands.map((c,i)=>`<button class="cand" data-i="${i}"><span class="k">${i+1}</span><span>${esc(c.label)}${c.precise?"":' <em style="color:var(--warn);font-style:normal">· só a rua, sem o número</em>'}</span></button>`).join("")
+    :`<p class="hint">Não achei pelo nome. Arraste o mapa, dê zoom e toque no lugar certo.</p>`;
+  $("cands").onclick=e=>{const b=e.target.closest(".cand");if(b){const i=+b.dataset.i;select(cands[i],i);map.setView([cands[i].lat,cands[i].lng],18);}};
+  setTimeout(()=>{map.invalidateSize();
+    if(cands.length>1)map.fitBounds(L.latLngBounds(cands.map(c=>[c.lat,c.lng])).pad(0.3),{maxZoom:17});
+    else if(cands.length===1){map.setView([cands[0].lat,cands[0].lng],18);select(cands[0],0);}
+    else if(center)map.setView(center,15); else map.setView([-15.8,-47.9],5);
+  },60);
+  selectFn=select;
+  function select(c,i){
+    picked=Object.assign({},c,{custom:i===-1});$("mapOk").disabled=false;
+    $("remember").checked=(i===-1);
+    $("mapOk").textContent=i===-1?"Usar este ponto":"Usar (aproximado)";
+    document.querySelectorAll(".cand").forEach(b=>b.classList.toggle("sel",+b.dataset.i===i));
+    layer.eachLayer(l=>{if(l._custom)layer.removeLayer(l);});
+    ms.forEach((m,j)=>m.setIcon(pinIcon(j+1,j===i?"sel":"")));
+    if(i===-1){const m=L.marker([c.lat,c.lng],{icon:pinIcon("✓","sel")}).addTo(layer);m._custom=true;}
+  }
+}
+function closeMap(){$("mapDlg").classList.remove("on");pickCb=null;}
+$("mapCancel").onclick=()=>{queue=[];closeMap();};
+$("mapOk").onclick=()=>{if(picked&&pickCb)pickCb(picked,$("remember").checked);closeMap();};
+async function openPicker(s,after){
+  if(S.gkey)await loadGoogle().catch(()=>{});
+  let cands=s.cands;
+  if(s.fixed){const f=fixedById(s.fixed);cands=[{lat:f.lat,lng:f.lng,label:f.addr}];}
+  else if(!cands||!cands.length){
+    if(s.lat!=null)cands=[{lat:s.lat,lng:s.lng,label:s.label||s.addr}];
+    else{toast("Procurando…");cands=await candidatesFor(s);s.cands=cands;}
+  }
+  const c=s.lat!=null?[s.lat,s.lng]:(CITIES[s.city]||S.cc[s.city]||null);
+  $("remember").parentElement.style.display="";
+  $("mapCity").style.display=s.fixed?"none":"flex";$("mapCityIn").value=s.city||"";
+  $("mapCityGo").onclick=async()=>{const nc=$("mapCityIn").value.trim();if(!nc)return;
+    Object.assign(s,{city:nc,cityGuess:false,cityHint:"",cands:null,lat:null,lng:null,status:"pending"});closeMap();
+    if(!resolveKnown(s)){toast("Procurando em "+nc+"…");s.cands=await candidatesFor(s);if(s.cands.length)Object.assign(s,{lat:s.cands[0].lat,lng:s.cands[0].lng});s.status=s.cands.length?"ask":"none";}
+    save();renderStops();openPicker(s,after);};
+  const sub=s.fixed?"Ponto fixo":(s.cityGuess?`Cidade não veio na mensagem. Estou procurando em ${s.city}: se não for, troque aqui embaixo.`:(s.bairro?s.bairro+" · ":"")+s.city+" — toque no lugar certo");
+  openMap(s.addr,sub,cands,c,(p,rem)=>{
+    Object.assign(s,{lat:p.lat,lng:p.lng,label:p.label,status:"ok",cityGuess:false,cityHint:"",precise:!!p.custom,userPin:!!p.custom});
+    if(s.bairro&&!s.fixed)S.bairros[fold(s.bairro).trim()]=s.city;
+    if(s.fixed){const f=fixedById(s.fixed);Object.assign(f,{lat:p.lat,lng:p.lng,conf:true});}
+    else if(rem)S.learned[keyOf(s.addr,s.city)]={lat:p.lat,lng:p.lng,pin:!!p.custom,label:s.addr+(s.bairro?" · "+s.bairro:"")+" · "+s.city,at:Date.now()};
+    R().order=null;save();renderStops();renderRes();toast("Local confirmado ✓");
+    if(after)after();
+  });
+}
+
+/* ---------- montar ordem ---------- */
+$("orderBtn").onclick=async()=>{
+  const r=R();
+  if(r.start==="gps"){const g=await getGPS();if(!g)return;}
+  const st=startPoint();if(!st){toast("Escolha o ponto de saída.");return;}
+  const pend=r.stops.filter(s=>s.lat==null);
+  if(pend.length){toast(`Falta achar ${pend.length} no mapa.`);return;}
+  const notOk=r.stops.filter(s=>s.status!=="ok");
+  if(notOk.length&&$("orderBtn").dataset.arm!=="1"){
+    $("orderBtn").dataset.arm="1";$("orderBtn").textContent="Tem endereço sem confirmar. Montar assim mesmo?";
+    setTimeout(()=>{$("orderBtn").dataset.arm="";$("orderBtn").textContent="Montar melhor ordem";},4000);return;}
+  $("orderBtn").dataset.arm="";$("orderBtn").textContent="Calculando…";$("orderBtn").disabled=true;
+  const en=endPoint();let order=null,info=null;
+  if(S.gkey&&r.stops.length>=1&&!gmAuthFail){
+    try{info=await orderGoogle(st,r.stops,en);order=info.order;}catch(e){console.log(e);info={err:"Google: "+String(e.message||e.code||e)};}
+  }
+  if(!order&&S.key&&r.stops.length>1){
+    try{const prev=info;info=await orderHERE(st,r.stops,en);order=info.order;if(prev&&prev.err)info.gerr=prev.err;}catch(e){console.log(e);info={err:String(e.message||e)};}
+  }
+  if(!order){
+    order=orderLocal(st,r.stops,en);
+    info=Object.assign(info||{},{method:"local"});
+  }
+  r.order=order.map(i=>r.stops[i].id);r.done={};r.info=info;save();
+  $("orderBtn").disabled=false;$("orderBtn").textContent="Montar melhor ordem";
+  renderRes();$("resCard").scrollIntoView({behavior:"smooth"});
+};
+async function orderGoogle(st,stops,en){
+  // Routes API (a nova do Google): trânsito de agora, mão das ruas e melhor ordem
+  const W=p=>({location:{latLng:{latitude:p.lat,longitude:p.lng}}});
+  const loc=s=>(s.fixed||s.userPin||s.gGood)?W(s):{address:txt(s)}; // endereço escrito: o Google acha o lugar certo
+  const run=async(last)=>{
+    const mid=stops.map((_,i)=>i).filter(i=>i!==last);
+    const body={origin:W(st),destination:en?W(en):loc(stops[last]),intermediates:mid.map(i=>loc(stops[i])),
+      travelMode:"DRIVE",routingPreference:"TRAFFIC_AWARE",optimizeWaypointOrder:mid.length>1,languageCode:"pt-BR",regionCode:"BR"};
+    const r=await fetch("https://routes.googleapis.com/directions/v2:computeRoutes",{method:"POST",
+      headers:{"Content-Type":"application/json","X-Goog-Api-Key":S.gkey,"X-Goog-FieldMask":"routes.optimizedIntermediateWaypointIndex,routes.duration,routes.distanceMeters"},
+      body:JSON.stringify(body)});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error((j.error&&j.error.message)||("Routes "+r.status));
+    const rt=j.routes&&j.routes[0];if(!rt)throw new Error("sem rota");
+    const idx=(rt.optimizedIntermediateWaypointIndex&&rt.optimizedIntermediateWaypointIndex[0]!==-1)?rt.optimizedIntermediateWaypointIndex:mid.map((_,k)=>k);
+    const order=idx.map(k=>mid[k]);if(!en)order.push(last);
+    return {order,time:parseInt(rt.duration)||0,dist:rt.distanceMeters||0,method:"google"};
+  };
+  if(en)return run(-1);
+  if(stops.length===1)return run(0);
+  // fim livre: testa como última parada as duas mais longe da saída e fica com a mais rápida
+  const far=stops.map((s,i)=>[hav(st,s),i]).sort((a,b)=>b[0]-a[0]).slice(0,2).map(x=>x[1]);
+  let best=null;for(const i of far){const r=await run(i);if(!best||r.time<best.time)best=r;}
+  return best;
+}
+async function orderHERE(st,stops,en){
+  const p=new URLSearchParams();
+  p.set("start",`inicio;${st.lat},${st.lng}`);
+  stops.forEach((s,i)=>p.set("destination"+(i+1),`p${i};${s.lat},${s.lng}`));
+  if(en)p.set("end",`fim;${en.lat},${en.lng}`);
+  p.set("mode","fastest;car;traffic:enabled");p.set("departure","now");p.set("improveFor","time");p.set("apiKey",S.key);
+  const r=await fetch("https://wps.hereapi.com/v8/findsequence2?"+p.toString());
+  if(!r.ok)throw new Error("HERE respondeu "+r.status);
+  const j=await r.json();const res=j.results&&j.results[0];if(!res)throw new Error("sem resultado");
+  const order=res.waypoints.slice().sort((a,b)=>a.sequence-b.sequence).map(w=>w.id).filter(id=>/^p\d+$/.test(id)).map(id=>+id.slice(1));
+  if(order.length!==stops.length)throw new Error("resposta incompleta");
+  return {order,method:"here",time:+res.time,dist:+res.distance};
+}
+function orderedStops(){const r=R();if(!r.order)return null;const m=new Map(r.stops.map(s=>[s.id,s]));return r.order.map(id=>m.get(id)).filter(Boolean);}
+// ponto exato só quando é ponto fixo ou quando VOCÊ confirmou no mapa; o resto vai como endereço escrito pro Google/Waze acharem o número
+const exact=p=>p.addr==null||!!p.fixed||!!p.userPin;
+const txt=p=>p.addr+", "+p.city+(CITIES[p.city]?", MG":"");
+const where=p=>exact(p)?`${p.lat.toFixed(6)},${p.lng.toFixed(6)}`:txt(p);
+const waze=p=>exact(p)?`https://waze.com/ul?ll=${p.lat.toFixed(6)},${p.lng.toFixed(6)}&navigate=yes`:`https://waze.com/ul?q=${encodeURIComponent(txt(p))}&navigate=yes`;
+const gmap=p=>`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(where(p))}&travelmode=driving`;
+function renderRes(){
+  const r=R();const list=orderedStops();
+  $("resCard").style.display=list&&list.length?"block":"none";$("nextbar").style.display="none";
+  if(!list||!list.length)return;
+  const st=startPoint(),en=endPoint();
+  let km=0,prev=st;for(const s of list){if(prev)km+=hav(prev,s)*1.25;prev=s;}if(en&&prev)km+=hav(prev,en)*1.25;
+  const inf=r.info||{};
+  const enc=list.filter(s=>s.kind==="enc").length,pas=list.filter(s=>s.kind==="pass").length;
+  $("sum").innerHTML=(inf.method==="here"||inf.method==="google"?`<span>${Math.round(inf.dist/1000)} km<small>pela estrada</small></span><span>${fmtT(inf.time)}<small>com trânsito agora</small></span>`:`<span>~${Math.round(km)} km<small>estimado</small></span>`)
+    +`<span>${pas}<small>passageiros</small></span><span>${enc}<small>encomendas</small></span>`;
+  const nAprox=inf.method==="google"?0:list.filter(s=>!s.fixed&&!s.userPin).length;
+  $("method").textContent=(nAprox?`Atenção: ${nAprox} ${nAprox>1?"endereços não foram marcados":"endereço não foi marcado"} no mapa, então a ordem pode sair torta. Ajuste com ↑↓ ou marque a casa no mapa. `:"")+(inf.method==="google"?"Ordem calculada pelo Google, com o trânsito de agora e a mão das ruas.":inf.method==="here"?"Ordem calculada pela HERE, com o trânsito de agora."+(inf.gerr?` (O Google falhou: ${inf.gerr})`:""):
+    (inf.err?`A HERE não respondeu (${inf.err}). Ordenei pela distância.`:"Ordem pela distância. Coloque a chave da HERE em Ajustes pra considerar o trânsito."));
+  $("res").innerHTML=list.map((s,i)=>{const d=r.done[s.id];return `
+   <div class="stop ${s.kind} ${d?"done":""}" data-id="${esc(s.id)}">
+     <div class="num">${d?"✓":i+1}</div>
+     <div><div class="addr">${esc(s.addr)}</div>${stopInfo(s).replace(/<span class="tag (ok|ask|none)">[^<]*<\/span>/,"")}
+       <div class="acts">
+         <a class="btn sm waze" href="${waze(s)}" target="_blank" rel="noopener">Waze</a>
+         <a class="btn sm gm" href="${gmap(s)}" target="_blank" rel="noopener">Maps</a>
+         <button class="btn sm ghost" data-a="done">${d?"Desfazer":"Feito"}</button>
+         <button class="btn sm ghost" data-a="up" aria-label="Subir" ${i===0?"disabled":""}>↑</button>
+         <button class="btn sm ghost" data-a="down" aria-label="Descer" ${i===list.length-1?"disabled":""}>↓</button>
+       </div></div></div>`;}).join("")
+    +(en?`<div class="stop posto"><div class="num">⚑</div><div><div class="addr">${esc(en.name)}</div><div class="acts"><a class="btn sm waze" href="${waze(en)}" target="_blank" rel="noopener">Waze</a></div></div></div>`:"");
+  // Google Maps com tudo
+  const pts=list.slice();const dest=en||pts.pop();
+  let u=`https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(where(dest))}`;
+  if(st&&r.start!=="gps")u+=`&origin=${st.lat.toFixed(6)},${st.lng.toFixed(6)}`;
+  if(pts.length)u+=`&waypoints=`+pts.map(p=>encodeURIComponent(where(p))).join("%7C");
+  $("allMaps").href=u;
+  const nx=list.find(s=>!r.done[s.id]);
+  if(nx){$("nextbar").style.display="block";$("nbAddr").textContent=nx.addr+(nx.nome?" · "+nx.nome:"");
+    $("nbLabel").textContent=`Próxima parada (${list.indexOf(nx)+1} de ${list.length})`;$("nbWaze").href=waze(nx);$("nbDone").dataset.id=nx.id;}
+  else if(en){$("nextbar").style.display="block";$("nbAddr").textContent=en.name;$("nbLabel").textContent="Tudo feito! Agora:";$("nbWaze").href=waze(en);$("nbDone").dataset.id="";}
+}
+const fmtT=s=>{const m=Math.round(s/60);return m<60?m+" min":Math.floor(m/60)+"h"+String(m%60).padStart(2,"0");};
+$("res").onclick=e=>{
+  const b=e.target.closest("button[data-a]");if(!b)return;const id=b.closest(".stop").dataset.id;const r=R();
+  if(b.dataset.a==="done"){r.done[id]=!r.done[id];}
+  else{const i=r.order.indexOf(id),j=b.dataset.a==="up"?i-1:i+1;if(j<0||j>=r.order.length)return;[r.order[i],r.order[j]]=[r.order[j],r.order[i]];r.info=Object.assign({},r.info,{method:r.info?.method==="here"?"manual":r.info?.method});}
+  save();renderRes();
+};
+$("nbDone").onclick=()=>{const id=$("nbDone").dataset.id;if(!id){$("nextbar").style.display="none";return;}R().done[id]=true;save();renderRes();};
+$("copyBtn").onclick=async()=>{
+  const list=orderedStops()||[];const en=endPoint();
+  const t=list.map((s,i)=>`${i+1}. ${s.addr}${s.bairro?", "+s.bairro:""}${s.fixed?"":" ("+s.city+")"}${s.kind==="enc"?" — ENCOMENDA":""}${s.nome?" — "+s.nome:""}`).join("\n")+(en?`\n→ ${en.name}`:"");
+  try{await navigator.clipboard.writeText(t);toast("Lista copiada ✓");}catch(e){toast("Não deu pra copiar neste navegador.");}
+};
+
+/* ---------- lugares ---------- */
+function renderPlaces(){
+  $("fixedList").innerHTML=CATS.map(([c,n])=>{const it=S.fixed.filter(f=>f.cat===c);return it.length?`<h3 style="margin:14px 0 2px;font-size:19px">${esc(n)}</h3>`+it.map(f=>`<div class="pl" data-id="${esc(f.id)}"><div class="n"><b>${esc(f.name)} ${f.conf?"":'<span class="tag ask">confirme no mapa</span>'}</b><span class="meta">${esc(f.addr)}</span></div>
+    <button class="btn sm ghost" data-a="fix">Ajustar</button>${FIXED_DEFAULT.some(d=>d.id===f.id)?"":'<button class="btn sm ghost" data-a="delf">Apagar</button>'}</div>`).join(""):"";}).join("");
+  const q=fold($("learnSearch").value);
+  const items=Object.entries(S.learned).filter(([k,v])=>!q||k.includes(q)||fold(v.label).includes(q)).sort((a,b)=>(b[1].at||0)-(a[1].at||0));
+  $("learnList").innerHTML=items.length?items.map(([k,v])=>`<div class="pl" data-k="${esc(k)}"><div class="n"><b>${esc(v.label)}</b></div><a class="btn sm waze" href="${waze(v)}" target="_blank" rel="noopener">Waze</a><button class="btn sm ghost" data-a="dell">Apagar</button></div>`).join("")
+    :`<p class="hint">Ainda nenhum. Confirme um endereço no mapa e ele aparece aqui.</p>`;
+}
+$("learnSearch").oninput=renderPlaces;
+$("learnClear").onclick=()=>{const b=$("learnClear");if(b.dataset.arm!=="1"){b.dataset.arm="1";b.textContent="Tocar de novo";setTimeout(()=>{b.dataset.arm="";b.textContent="Apagar todos";},3000);return;}
+  S.learned={};save();b.dataset.arm="";b.textContent="Apagar todos";renderPlaces();toast("Endereços aprendidos apagados");};
+$("fixedList").onclick=async e=>{
+  if(S.gkey)await loadGoogle().catch(()=>{});
+  const b=e.target.closest("button[data-a]");if(!b)return;const f=fixedById(b.closest(".pl").dataset.id);
+  if(b.dataset.a==="delf"){S.fixed=S.fixed.filter(x=>x!==f);save();renderPlaces();fillSelects();renderStops();return;}
+  $("remember").parentElement.style.display="none";
+  openMap(f.name,f.addr+" — toque no lugar exato",[{lat:f.lat,lng:f.lng,label:f.addr}],[f.lat,f.lng],p=>{
+    Object.assign(f,{lat:p.lat,lng:p.lng,conf:true});
+    R().stops.filter(s=>s.fixed===f.id).forEach(s=>Object.assign(s,{lat:p.lat,lng:p.lng,status:"ok"}));
+    save();renderPlaces();renderStops();toast(f.name+" ajustado ✓");});
+};
+$("learnList").onclick=e=>{const b=e.target.closest("button[data-a=dell]");if(!b)return;delete S.learned[b.closest(".pl").dataset.k];save();renderPlaces();};
+$("addFixed").onclick=()=>{
+  const card=$("addFixed").parentElement;if(card.querySelector(".newf"))return;
+  const d=document.createElement("div");d.className="newf";
+  d.innerHTML=`<label class="f">Nome curto (ex.: Oiapoque)</label><input type="text" class="nf-n"><label class="f">Endereço ou descrição</label><input type="text" class="nf-a"><label class="f">Cidade</label><input type="text" class="nf-c" list="cityList" value="${esc(R().city)}"><button class="btn main sm" style="margin-top:8px">Marcar no mapa</button>`;
+  card.insertBefore(d,$("addFixed"));
+  d.querySelector("button").onclick=async()=>{
+    const name=d.querySelector(".nf-n").value.trim(),addr=d.querySelector(".nf-a").value.trim(),city=d.querySelector(".nf-c").value;
+    if(!name){toast("Dê um nome pro ponto.");return;}
+    const tmp={addr:addr||name,city,bairro:""};toast("Procurando…");
+    if(S.gkey)await loadGoogle().catch(()=>{});
+    const cands=addr?await candidatesFor(tmp):[];
+    $("remember").parentElement.style.display="none";
+    openMap(name,"Toque no lugar exato",cands,await cityCenter(city),p=>{
+      const id="f"+Math.random().toString(36).slice(2,7);
+      S.fixed.push({id,cat:"outro",name,addr:(addr||name)+" · "+city,lat:p.lat,lng:p.lng,conf:true,rx:"\\b"+fold(name).replace(/[^a-z0-9 ]/g,"")+"\\b"});
+      save();d.remove();renderPlaces();fillSelects();renderStops();toast(name+" salvo ✓");});
+  };
+};
+
+/* ---------- ajustes ---------- */
+$("saveG").onclick=()=>{S.gkey=$("gKeyIn").value.trim();gmAuthFail=false;save();$("gMsg").textContent=S.gkey?"Chave salva. Recarregue a página (F5) pra ativar.":"Sem chave do Google.";};
+$("testG").onclick=async()=>{
+  S.gkey=$("gKeyIn").value.trim();save();if(!S.gkey){$("gMsg").textContent="Cole a chave primeiro.";return;}
+  $("gMsg").textContent="Testando…";
+  try{const r=await geocodeGoogle("Rua Sucupira, 30, Três Marias, MG, Brasil");
+    $("gMsg").textContent=r.length?`Funcionando ✓ O Google achou: ${r[0].label}`:"A chave respondeu, mas sem resultado.";}
+  catch(e){$("gMsg").textContent="Não funcionou: "+(e.message||e.code||e)+". Confira se ativou as APIs e a cobrança no Google Cloud.";}
+};
+$("saveKey").onclick=()=>{S.key=$("keyIn").value.trim();save();$("keyMsg").textContent=S.key?"Chave salva. Se o mapa já estava aberto, recarregue a página (F5).":"Sem chave: usando OpenStreetMap.";};
+$("testKey").onclick=async()=>{
+  S.key=$("keyIn").value.trim();save();if(!S.key){$("keyMsg").textContent="Cole a chave primeiro.";return;}
+  $("keyMsg").textContent="Testando…";
+  try{const r=await geocodeHERE("Avenida Santos Dumont, 10, Três Marias, MG, Brasil","Três Marias");
+    $("keyMsg").textContent=r.length?"Funcionando ✓ A HERE achou o endereço do Vapt.":"A chave respondeu, mas sem resultado.";}
+  catch(e){$("keyMsg").textContent="Não funcionou: "+(e.message||e)+". Confira a chave.";}
+};
+$("bkCopy").onclick=async()=>{const t=JSON.stringify({fixed:S.fixed,learned:S.learned,bairros:S.bairros,key:S.key,gkey:S.gkey});
+  try{await navigator.clipboard.writeText(t);toast("Backup copiado. Guarde no WhatsApp ou num e-mail pra você.");}
+  catch(e){$("bkBox").style.display="block";$("bkBox").value=t;$("bkBox").select();toast("Copie o texto da caixa.");}};
+$("bkLoad").onclick=()=>{
+  const box=$("bkBox");if(box.style.display!=="block"||!box.value.trim()){box.style.display="block";box.value="";box.focus();return;}
+  try{const j=JSON.parse(box.value);if(j.fixed)S.fixed=j.fixed;if(j.learned)S.learned=Object.assign(S.learned,j.learned);if(j.bairros)S.bairros=Object.assign(S.bairros,j.bairros);if(j.key)S.key=j.key;if(j.gkey)S.gkey=j.gkey;save();fillSelects();renderPlaces();box.style.display="none";toast("Backup restaurado ✓");}
+  catch(e){toast("Esse texto não é um backup válido.");}
+};
+
+/* ---------- início ---------- */
+fillSelects();renderStops();renderRes();
+}
+</script>
+</body>
+</html>
